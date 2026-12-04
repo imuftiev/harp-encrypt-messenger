@@ -11,7 +11,7 @@ class MessageRepository:
         message = Message(
             message=message_create.message,
             encrypt_type=message_create.encrypt_type,
-            receiver_id=message_create.receiver,
+            receiver_id=message_create.receiver_id,
             sender_id=message_create.sender_id
 
         )

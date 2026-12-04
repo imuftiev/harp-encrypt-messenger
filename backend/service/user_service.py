@@ -24,7 +24,7 @@ class UserService:
 
     async def get_by_username(self, username: str) -> UserResponse:
         user_request = to_user_request(username=username)
-        user = await self.repository.get_by_username(user_request.username)
+        user = await self.repository.get_user_by_username(user_request.username)
         if not user:
             raise UserNotFound(f"User with username: {username} not found!")
         return to_user_response(user)
