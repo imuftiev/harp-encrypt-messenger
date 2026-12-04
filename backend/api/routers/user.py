@@ -1,67 +1,25 @@
-from http import HTTPStatus
 from typing import Annotated
-from uuid import UUID
 
-from fastapi import APIRouter, Depends
-from schema.user import UserCreate, UserResponse
-from core.dependencies.dependencies import get_user_service
+from fastapi import APIRouter, Depends, Query
+
+from core.dependencies.dependencies import CurrentUser, Member, get_user_service
+from schema.user import RecipientResponse, UserCreate, UserProfile, UserResponse
 from service.user_service import UserService
-from core.security.security import verify_jwt_token
 
-router = APIRouter(prefix='/users')
-
-
-@router.get(
-    "/me",
-    response_model=UserResponse,
-    status_code=HTTPStatus.OK
-)
-async def get_current_user(user_id: Annotated[UUID, Depends(verify_jwt_token)],
-                           user_service: Annotated[UserService, Depends(get_user_service)]):
-    return await user_service.get_by_uuid(user_id)
+router = APIRouter(prefix="/users", tags=["users"])
+Users = Annotated[UserService, Depends(get_user_service)]
 
 
-@router.get(
-    "/email",
-    response_model=UserResponse,
-    status_code=HTTPStatus.OK
-)
-async def get_user_by_email(
-        email: str,
-        user_service: Annotated[UserService, Depends(get_user_service)]
-):
-    user = await user_service.get_by_email(email)
+@router.get("/me", response_model=UserProfile)
+async def get_current_user(user: CurrentUser):
     return user
 
 
-@router.get(
-    "/{username}",
-    response_model=UserResponse,
-    status_code=HTTPStatus.OK
-)
-async def get_user_by_username(
-        username: str,
-        user_service: Annotated[UserService, Depends(get_user_service)]
-):
-    user = await user_service.get_by_username(username)
-    return user
+@router.get("/search", response_model=RecipientResponse)
+async def search_user(username: Annotated[str, Query(min_length=1, max_length=64)], user: Member, service: Users):
+    return await service.find_recipient(username)
 
 
-@router.post(
-    "/signup",
-    status_code=HTTPStatus.CREATED,
-    response_model=UserResponse
-)
-async def create_user(user_create: UserCreate,
-                      user_service: Annotated[UserService, Depends(get_user_service)]) -> UserResponse:
-    user = await user_service.create(user_create)
-    return user
-
-
-@router.put(
-    "/update",
-    status_code=HTTPStatus.ACCEPTED,
-    response_model=UserResponse
-)
-async def update_username():
-    pass
+@router.post("/signup", status_code=201, response_model=UserResponse)
+async def create_user(data: UserCreate, service: Users):
+    return await service.create(data)

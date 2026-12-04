@@ -2,9 +2,8 @@ class AppError(Exception):
     code = "internal_error"
     message = "Internal server error"
 
-    def __init__(self, message: str | None = None, *, details: dict | None = None):
+    def __init__(self, message: str | None = None):
         self.message = message or self.message
-        self.details = details or {}
         super().__init__(self.message)
 
 
@@ -12,14 +11,15 @@ class NotFoundError(AppError):
     code = "NOT_FOUND"
     message = "Resource not found"
 
+
 class AuthenticationError(AppError):
     code = "AUTHENTICATION_ERROR"
-    message = "Authentication error"
+    message = "Authentication required"
 
 
-class InvalidCredentialsError(AppError):
+class InvalidCredentialsError(AuthenticationError):
     code = "INVALID"
-    message = "Invalid credentials"
+    message = "Invalid login or password"
 
 
 class ConflictError(AppError):
@@ -30,3 +30,13 @@ class ConflictError(AppError):
 class ForbiddenError(AppError):
     code = "FORBIDDEN"
     message = "Access denied"
+
+
+class InvalidMessageError(AppError):
+    code = "invalid_encrypted_message"
+    message = "Invalid encrypted message"
+
+
+class KeyUnavailableError(AppError):
+    code = "message_key_unavailable"
+    message = "Message key is unavailable"

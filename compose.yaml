@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-harp}
+      POSTGRES_USER: ${POSTGRES_USER:-harp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./start.sh or set POSTGRES_PASSWORD in .env}
+    volumes:
+      - harp_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-harp}
+      POSTGRES_USER: ${POSTGRES_USER:-harp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./start.sh or set POSTGRES_PASSWORD in .env}
+      SECRET_KEY: ${SECRET_KEY:?Run ./start.sh or set SECRET_KEY in .env}
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      ACCESS_TOKEN_EXPIRES_MINUTES: ${ACCESS_TOKEN_EXPIRES_MINUTES:-30}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${HARP_PORT:-8080}:80"
+
+volumes:
+  harp_data:

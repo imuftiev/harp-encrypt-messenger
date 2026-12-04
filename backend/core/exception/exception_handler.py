@@ -2,10 +2,17 @@ from fastapi import status, FastAPI
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from core.exception.exceptions import AppError, ConflictError
+from core.exception.exceptions import (
+    AppError, AuthenticationError, ConflictError, ForbiddenError, InvalidMessageError, KeyUnavailableError, NotFoundError,
+)
 
 STATUS_CODE: dict[type[AppError], int] = {
+    AuthenticationError: status.HTTP_401_UNAUTHORIZED,
+    ForbiddenError: status.HTTP_403_FORBIDDEN,
+    NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
+    InvalidMessageError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    KeyUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     AppError: status.HTTP_500_INTERNAL_SERVER_ERROR
 }
 
@@ -21,6 +28,7 @@ def _response(request: Request, exc: AppError) -> JSONResponse:
     status_code = _resolve_status_code(exc)
     return JSONResponse(
         status_code=status_code,
+        headers={"WWW-Authenticate": "Bearer"} if status_code == 401 else None,
         content={
             "error": {
                 "request_id": getattr(request.state, "request_id", None),

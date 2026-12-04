@@ -1,0 +1,11 @@
+/frontend/README.md
+/backend/admin-credentials.env
+.env
+**/.env
+**/admin-credentials.env
+**/.venv/
+**/__pycache__/
+**/node_modules/
+**/dist/
+.idea/
+.DS_Store

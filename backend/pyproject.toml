@@ -1,11 +1,11 @@
 [project]
 name = "harp"
 version = "1.0.0"
-description = "Harp Messanger — is a web-application for secure exchange between users, with the ability to choose an encrpytion algorithm."
+description = "Harp Messenger with private conversations and account administration."
 authors = [
     {name = "imcode",email = "128029980+ilyas11m@users.noreply.github.com"}
 ]
-license = "Apache 2.0"
+license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = [
     "sqlalchemy[asyncio] (>=2.1.9,<3.0.0)",

@@ -1,10 +1,48 @@
 export type User = { username: string; email: string };
+export type UserRole = 'ADMIN' | 'USER' | 'GUEST';
+export type Profile = User & { role: UserRole };
+export type AdminUser = Profile & { user_id: string };
+export type Recipient = Pick<User, 'username'>;
+
+export type EncryptionMethod = 'RSA_ENCRYPT' | 'KUZNYECHIK';
+export type CryptoParameters = {
+  sender_id: string;
+  rsa: {key_id: string; modulus: string; exponent: number} | null;
+  kuznyechik: {key_id: string; key: string; mac_key: string};
+};
+export type MessageStatus = 'stored' | 'delivered' | 'read';
 export type Receipt = {
   message_id: string;
-  sender_id: string;
-  receiver: string;
-  encrypt_type: 'PLAIN';
+  receiver?: string;
+  encrypt_type: 'PLAIN' | EncryptionMethod;
   created_at: string;
+  status?: MessageStatus;
+};
+export type OutgoingMessage = {
+  client_message_id: string;
+  receiver: string;
+  encrypt_type: EncryptionMethod;
+  key_id: string;
+  ciphertext: string;
+};
+export type ConversationMessage = Receipt & {
+  message: string;
+  direction: 'incoming' | 'outgoing';
+};
+export type AdminMessage = Receipt & { sender: string; message: string };
+export type AdminMessagePage = { items: AdminMessage[]; next_cursor: string | null };
+export const cipherNames: Record<Receipt['encrypt_type'], string> = {
+  PLAIN: 'Открытый текст', RSA_ENCRYPT: 'RSA 32768', KUZNYECHIK: 'Кузнечик',
+};
+export type HistoryPage = {
+  items: ConversationMessage[];
+  next_cursor: string | null;
+};
+
+export type ConversationSummary = {
+  username: string;
+  last_message_at: string;
+  unread_count: number;
 };
 
 type ErrorBody = {
@@ -23,7 +61,15 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: { token?: string; body?: object } = {}): Promise<T> {
+type RequestOptions = {
+  token?: string;
+  body?: object;
+  signal?: AbortSignal;
+  method?: 'POST' | 'PATCH';
+  expectEmpty?: boolean;
+};
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' });
   if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
   if (options.body) headers.set('Content-Type', 'application/json');
@@ -31,18 +77,31 @@ async function request<T>(path: string, options: { token?: string; body?: object
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
-      method: options.body ? 'POST' : 'GET',
+      method: options.method ?? (options.body ? 'POST' : 'GET'),
       headers,
+      signal: options.signal,
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
-  } catch {
+  } catch (failure) {
+    if (options.signal?.aborted) throw failure;
     throw new Error('Не удалось подключиться к API. Проверьте соединение.');
   }
 
+  if (options.expectEmpty && response.ok) return undefined as T;
   const data = await response.json().catch(() => undefined);
   if (!response.ok) throw new ApiError(response.status, data);
   if (data === undefined) throw new Error('API вернул ответ в неожиданном формате.');
   return data as T;
+}
+
+async function findUser(token: string, username: string, signal?: AbortSignal): Promise<Recipient | null> {
+  const query = new URLSearchParams({ username });
+  try {
+    return await request<Recipient>(`/users/search?${query}`, { token, signal });
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 404) return null;
+    throw failure;
+  }
 }
 
 export const api = {
@@ -50,22 +109,33 @@ export const api = {
     request<User>('/users/signup', { body }),
   login: (body: { login: string; password: string }) =>
     request<{ access_token: string; token_type: string }>('/auth/login/', { body }),
-  me: (token: string) => request<User>('/users/me', { token }),
-  users: () => request<User[]>('/users/all'),
-  async findUser(username: string) {
-    // The static GET routes shadow these names. A slash cannot be a path segment.
-    if (['all', 'email', 'me', '.', '..'].includes(username) || username.includes('/')) {
-      const users = await request<User[]>('/users/all');
-      return users.find((user) => user.username === username) ?? null;
-    }
-
-    try {
-      return await request<User>(`/users/${encodeURIComponent(username)}`);
-    } catch (error) {
-      if (error instanceof ApiError && error.body?.error?.code === 'user_not_found') return null;
-      throw error;
-    }
+  me: (token: string, signal?: AbortSignal) => request<Profile>('/users/me', { token, signal }),
+  logout: (token: string) => request<void>('/auth/logout/', { token, method: 'POST', expectEmpty: true }),
+  adminUsers: (token: string, signal?: AbortSignal) => request<AdminUser[]>('/admin/users/all', { token, signal }),
+  changeUserRole: (token: string, userId: string, role: 'USER' | 'GUEST', signal?: AbortSignal) =>
+    request<AdminUser>(`/admin/users/${encodeURIComponent(userId)}/role`, {
+      token, method: 'PATCH', body: { role }, signal,
+    }),
+  conversations: (token: string, signal?: AbortSignal) =>
+    request<ConversationSummary[]>('/messages/conversations', { token, signal }),
+  markReceipts: (token: string, messageIds: string[], status: 'delivered' | 'read', signal?: AbortSignal) =>
+    request<void>('/messages/receipts/', {
+      token, body: { message_ids: messageIds, status }, expectEmpty: true, signal,
+    }),
+  findUser,
+  cryptoParameters: (token: string, signal?: AbortSignal) =>
+    request<CryptoParameters>('/messages/crypto/parameters', {token, signal}),
+  adminMessages: (token: string, sender: string, cursor: string | null, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (sender) query.set('sender', sender);
+    if (cursor) query.set('cursor', cursor);
+    return request<AdminMessagePage>(`/admin/messages?${query}`, {token, signal});
   },
-  send: (token: string, receiver: string, message: string) =>
-    request<Receipt>('/messages/', { token, body: { receiver, message, encrypt_type: 'PLAIN' } }),
+  history: (token: string, username: string, cursor: string | null, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ username });
+    if (cursor) query.set('cursor', cursor);
+    return request<HistoryPage>(`/messages/?${query}`, { token, signal });
+  },
+  send: (token: string, message: OutgoingMessage, signal?: AbortSignal) =>
+    request<Receipt>('/messages/', { token, signal, body: message }),
 };
