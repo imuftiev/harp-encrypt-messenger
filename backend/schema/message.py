@@ -14,10 +14,10 @@ class MessageCreateRequest(BaseModel):
 class MessageResponse(BaseModel):
     message_id: UUID
     sender_id: UUID
-    receiver: str
     encrypt_type: Encryption
     created_at: datetime.datetime
 
 
 class MessageCreateData(MessageCreateRequest):
     sender_id: UUID
+    receiver_id: UUID

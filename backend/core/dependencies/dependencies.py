@@ -42,6 +42,7 @@ def get_message_repository(
 
 
 def get_message_service(
-        message_repository: Annotated[MessageRepository, Depends(get_message_repository)]
+        message_repository: Annotated[MessageRepository, Depends(get_message_repository)],
+        user_repository: Annotated[UserRepository, Depends(get_user_repository)]
 ) -> MessageService:
-    return MessageService(message_repository)
+    return MessageService(message_repository, user_repository)

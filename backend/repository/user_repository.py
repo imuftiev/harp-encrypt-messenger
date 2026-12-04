@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import select, delete, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from schema.user import UserCreate, UserRequest
@@ -50,8 +52,13 @@ class UserRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_username(self, username: str) -> User | None:
+    async def get_user_by_username(self, username: str) -> User | None:
         stmt = select(User).filter_by(username=username)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_user_uuid_by_username(self, username: str) -> UUID | None:
+        stmt = select(User.user_id).where(User.username == username)
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
