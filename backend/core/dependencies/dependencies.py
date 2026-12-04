@@ -1,48 +1,82 @@
+from functools import lru_cache
 from typing import Annotated
-from pwdlib import PasswordHash
-from fastapi.params import Depends
+
+from fastapi import Depends
+from core.security.encrypt_password import PasswordHasher
+from core.security.encryption.messages import MessageCrypto
+from core.settings.settings import get_settings
 from sqlalchemy.ext.asyncio import AsyncSession
-from service.user_service import UserService
-from service.message_service import MessageService
-from service.auth_service import AuthenticationService
-from repository.user_repository import UserRepository
+
 from core.db.session import get_session
+from core.exception.exceptions import AuthenticationError, ForbiddenError
+from core.security.security import TokenClaims, verify_jwt_token
+from model.role import UserRole
+from model.user import User
+from repository.auth_session_repository import AuthSessionRepository
 from repository.message_repository import MessageRepository
+from repository.user_repository import UserRepository
+from service.auth_service import AuthenticationService
+from service.message_service import MessageService
+from service.user_service import UserService
+
+Database = Annotated[AsyncSession, Depends(get_session)]
+Claims = Annotated[TokenClaims, Depends(verify_jwt_token)]
 
 
-def get_password_hash() -> PasswordHash:
-    return PasswordHash.recommended()
+@lru_cache
+def get_password_hash() -> PasswordHasher:
+    return PasswordHasher()
 
 
-def get_user_repository(session: Annotated[AsyncSession, Depends(get_session)]) -> UserRepository:
+@lru_cache
+def get_message_crypto() -> MessageCrypto:
+    return MessageCrypto(get_settings().crypto_key_dir)
+
+
+def get_user_repository(session: Database) -> UserRepository:
     return UserRepository(session)
 
 
-def get_user_service(
-        user_repository: Annotated[UserRepository, Depends(get_user_repository)],
-        password_hash: Annotated[PasswordHash, Depends(get_password_hash)]
-) -> UserService:
-    return UserService(
-        user_repository,
-        password_hash
-    )
+def get_auth_repository(session: Database) -> AuthSessionRepository:
+    return AuthSessionRepository(session)
 
 
-def get_auth_service(
-        user_repository: Annotated[UserRepository, Depends(get_user_repository)],
-        password_hash: Annotated[PasswordHash, Depends(get_password_hash)]
-) -> AuthenticationService:
-    return AuthenticationService(user_repository, password_hash)
+Users = Annotated[UserRepository, Depends(get_user_repository)]
+AuthSessions = Annotated[AuthSessionRepository, Depends(get_auth_repository)]
 
 
-def get_message_repository(
-        session: Annotated[AsyncSession, Depends(get_session)]
-) -> MessageRepository:
-    return MessageRepository(session)
+def get_user_service(users: Users) -> UserService:
+    return UserService(users, get_password_hash())
 
 
-def get_message_service(
-        message_repository: Annotated[MessageRepository, Depends(get_message_repository)],
-        user_repository: Annotated[UserRepository, Depends(get_user_repository)]
-) -> MessageService:
-    return MessageService(message_repository, user_repository)
+def get_auth_service(users: Users, sessions: AuthSessions) -> AuthenticationService:
+    return AuthenticationService(users, sessions, get_password_hash())
+
+
+def get_message_service(session: Database, users: Users) -> MessageService:
+    return MessageService(MessageRepository(session), users, get_message_crypto())
+
+
+async def get_current_user(claims: Claims, sessions: AuthSessions) -> User:
+    user = await sessions.get_user(claims)
+    if user is None:
+        raise AuthenticationError()
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def require_member(user: CurrentUser) -> User:
+    if user.role not in (UserRole.USER, UserRole.ADMIN):
+        raise ForbiddenError()
+    return user
+
+
+async def require_admin(user: CurrentUser) -> User:
+    if user.role != UserRole.ADMIN:
+        raise ForbiddenError()
+    return user
+
+
+Member = Annotated[User, Depends(require_member)]

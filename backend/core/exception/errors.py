@@ -1,4 +1,4 @@
-from .exceptions import NotFoundError, ConflictError, InvalidCredentialsError
+from .exceptions import NotFoundError, ConflictError
 
 
 class UserNotFound(NotFoundError):

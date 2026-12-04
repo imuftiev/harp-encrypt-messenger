@@ -1,52 +1,41 @@
-from pydantic import BaseModel, ConfigDict, Field
-from model.user import User
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
 from model.role import UserRole
-from pydantic import EmailStr
 
 
-class UserResponse(BaseModel):
+class RecipientResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
     username: str
+
+
+class UserResponse(RecipientResponse):
     email: str
 
 
-class UserRequest(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    username: str | None = None
-    email: EmailStr | None = None
+class UserProfile(UserResponse):
+    role: UserRole
 
 
-class UserSender(BaseModel):
-    user_id: str
+class AdminUserResponse(UserProfile):
+    user_id: UUID
 
 
-class UserReceiver(BaseModel):
-    user_id: str
+class AdminRoleUpdate(BaseModel):
+    role: Literal[UserRole.USER, UserRole.GUEST]
 
 
 class UserCreate(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    username: str = Field(max_length=16, min_length=3)
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=3, max_length=16, pattern=r"^[\w.-]+$")
     email: EmailStr
-    password: str
-    role: UserRole | None = UserRole.USER
+    password: str = Field(min_length=8, max_length=256)
 
 
 class UserAuthentication(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    login: str
-    password: str
-
-
-def to_user_response(user: User) -> UserResponse:
-    return UserResponse(
-        username=user.username,
-        email=user.email
-    )
-
-
-def to_user_request(username: str | None = None, email: str | None = None) -> UserRequest:
-    return UserRequest(
-        username=username,
-        email=email
-    )
+    login: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=256)

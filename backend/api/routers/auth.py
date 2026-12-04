@@ -1,17 +1,20 @@
-from typing import Annotated, Any
-from service.auth_service import AuthenticationService
-from fastapi.params import Depends
-from core.dependencies.dependencies import get_auth_service
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from core.dependencies.dependencies import AuthSessions, Claims, get_auth_service
+from schema.token import Token
 from schema.user import UserAuthentication
+from service.auth_service import AuthenticationService
 
-from fastapi import APIRouter
-
-router = APIRouter(prefix="/auth/login")
+router = APIRouter(prefix="/auth", tags=["authentication"])
 
 
-@router.post("/")
-async def auth(
-        user_authentication: UserAuthentication,
-        auth_service: Annotated[AuthenticationService, Depends(get_auth_service)]) -> Any:
-    token = await auth_service.login(user_authentication)
-    return token
+@router.post("/login/", response_model=Token)
+async def login(data: UserAuthentication, service: Annotated[AuthenticationService, Depends(get_auth_service)]):
+    return await service.login(data)
+
+
+@router.post("/logout/", status_code=204)
+async def logout(claims: Claims, sessions: AuthSessions) -> None:
+    await sessions.revoke(claims)

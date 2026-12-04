@@ -1,0 +1,6 @@
+.env*
+admin-credentials.env
+.venv
+**/__pycache__
+*.pyc
+.harp-keys/

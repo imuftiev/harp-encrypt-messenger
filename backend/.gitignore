@@ -9,3 +9,4 @@ __pycache__/
 .idea
 /frontend/README.md
 cli.py
+.harp-keys/

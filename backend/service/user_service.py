@@ -1,48 +1,38 @@
 from uuid import UUID
 
-from pwdlib import PasswordHash
+from core.security.encrypt_password import PasswordHasher
+from starlette.concurrency import run_in_threadpool
+
 from core.exception.errors import UserNotFound
+from core.exception.exceptions import ForbiddenError
+from model.role import UserRole
+from model.user import User
 from repository.user_repository import UserRepository
-from schema.user import UserCreate, UserResponse
-from schema.user import to_user_response, to_user_request
+from schema.user import UserCreate
 
 
 class UserService:
-
-    def __init__(self, repository: UserRepository, password_hash: PasswordHash):
+    def __init__(self, repository: UserRepository, password_hash: PasswordHasher):
         self.repository = repository
         self.password_hash = password_hash
 
-    async def create(self, user_create: UserCreate) -> UserResponse:
-        user_create.password = self.password_hash.hash(user_create.password)
-        user = await self.repository.create(user_create)
-        return to_user_response(user)
+    async def create(self, data: UserCreate, role: UserRole = UserRole.USER) -> User:
+        hashed = await run_in_threadpool(self.password_hash.hash, data.password)
+        return await self.repository.create(data.username, str(data.email), hashed, role)
 
-    async def get_by_uuid(self, user_id: UUID) -> UserResponse:
-        user = await self.repository.get_by_uuid(str(user_id))
-        return to_user_response(user)
+    async def find_recipient(self, username: str) -> User:
+        user = await self.repository.get_user_by_username(username)
+        if user is None or user.role == UserRole.GUEST:
+            raise UserNotFound()
+        return user
 
-    async def get_by_username(self, username: str) -> UserResponse:
-        user_request = to_user_request(username=username)
-        user = await self.repository.get_user_by_username(user_request.username)
-        if not user:
-            raise UserNotFound(f"User with username: {username} not found!")
-        return to_user_response(user)
+    async def get_all(self) -> list[User]:
+        return await self.repository.get_all()
 
-    async def get_by_email(self, email: str) -> UserResponse:
-        user_request = to_user_request(email=email)
-        user = await self.repository.get_by_email(user_request.email)
-        if not user:
-            raise UserNotFound(f"User with email: {email} not found!")
-        return to_user_response(user)
-
-    async def get_all(self) -> list[UserResponse]:
-        users = await self.repository.get_all()
-        return list(map(to_user_response, users))
-
-    async def delete(self, username: str) -> None:
-        user_request = to_user_request(username)
-        await self.repository.delete(user_request)
-
-    async def delete_all(self) -> None:
-        await self.repository.delete_all()
+    async def change_role(self, user_id: UUID, role: UserRole) -> User:
+        user = await self.repository.get_by_uuid(user_id)
+        if user is None:
+            raise UserNotFound()
+        if user.role == UserRole.ADMIN:
+            raise ForbiddenError("Administrator accounts are managed outside the web interface")
+        return await self.repository.change_role(user, role)
