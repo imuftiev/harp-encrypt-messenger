@@ -2,9 +2,11 @@ import {StrictMode, useCallback, useEffect, useRef, useState} from 'react';
 import type {FormEvent, ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {api, ApiError} from './api';
-import type {AdminUser, ConversationMessage, CryptoParameters, EncryptionMethod, OutgoingMessage, Profile, Recipient} from './api';
+import type {AdminUser, AuthChallenge, ConversationMessage, CryptoParameters, EncryptionMethod, OutgoingMessage, Profile, Recipient} from './api';
 import {Conversation} from './Conversation';
+import {ForgotPassword, MfaStep, ResetPassword} from './AuthSecurity';
 import {AdminMessages} from './AdminMessages';
+import {Documents} from './Documents';
 import {sealMessage} from './messageCrypto';
 import {ConversationList} from './ConversationList';
 import './style.css';
@@ -19,6 +21,14 @@ const messageLimit = 255;
 const sessionTokenKey = 'harp.accessToken';
 const conversationKey = 'harp.activeConversation';
 const expiredNotice = 'Сеанс истёк. Войдите снова.';
+function readResetToken(): string | null {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const token = params.get('reset');
+    if (token) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    return token;
+}
+
+const initialResetToken = readResetToken();
 const initial = (name: string) => Array.from(name)[0]?.toUpperCase();
 
 function readSessionValue(key: string) {
@@ -52,6 +62,8 @@ function HarpMark() {
 
 function Auth({onLogin, notice}: { onLogin: (session: Session) => void; notice: string }) {
     const [signUp, setSignUp] = useState(false);
+    const [forgot, setForgot] = useState(false);
+    const [challenge, setChallenge] = useState<AuthChallenge | null>(null);
     const [login, setLogin] = useState('');
     const [error, setError] = useState('');
     const [status, setStatus] = useState(notice);
@@ -76,9 +88,7 @@ function Auth({onLogin, notice}: { onLogin: (session: Session) => void; notice: 
                 setStatus('Аккаунт создан. Введите пароль, чтобы войти.');
                 setSignUp(false);
             } else {
-                const {access_token: token} = await api.login({login, password});
-                const user = await api.me(token);
-                onLogin({token, user});
+                setChallenge(await api.login({login, password}));
             }
         } catch (failure) {
             setError(failure instanceof ApiError && failure.body?.error?.code === 'INVALID'
@@ -88,6 +98,13 @@ function Auth({onLogin, notice}: { onLogin: (session: Session) => void; notice: 
             setBusy(false);
         }
     }
+
+    if (challenge) return <MfaStep challenge={challenge} onCancel={() => setChallenge(null)}
+        onComplete={async (token) => {
+            const user = await api.me(token);
+            onLogin({token, user});
+        }}/>;
+    if (forgot) return <ForgotPassword onBack={() => setForgot(false)}/>;
 
     return <section className="card auth">
         <div className="tabs" role="group" aria-label="Доступ к аккаунту">
@@ -117,9 +134,11 @@ function Auth({onLogin, notice}: { onLogin: (session: Session) => void; notice: 
                                 minLength={signUp ? 8 : undefined} maxLength={256} required/></label>
             {status && <p className="notice" role="status">{status}</p>}
             {error && <p className="error" role="alert">{error}</p>}
-            <button className="primary"
+            <button className="primary" aria-busy={busy}
                     disabled={busy}>{busy ? 'Подождите…' : signUp ? 'Создать аккаунт' : 'Войти'}</button>
         </form>
+        {!signUp && <button className="text-button" type="button" disabled={busy}
+                            onClick={() => setForgot(true)}>Забыли пароль?</button>}
     </section>;
 }
 
@@ -246,12 +265,14 @@ function Messenger({session, active, expire}: { session: Session; active: boolea
         }
     }
 
-    return <>
-        <h1 className="page-title">Сообщения</h1>
-        <ConversationList token={session.token} selected={recipient?.username} active={active}
-                          disabled={searching || sending} sentCount={sent.length}
-                          select={chooseRecipient} expire={expire}/>
+    return <div className="screen-enter">
+        <header className="workspace-heading">
+            <h1 className="page-title">Сообщения</h1>
+        </header>
         <div className="workspace">
+            <ConversationList token={session.token} selected={recipient?.username} active={active}
+                              disabled={searching || sending} sentCount={sent.length}
+                              select={chooseRecipient} expire={expire}/>
             <section className="card compose" aria-labelledby="recipient-title">
                 <h2 id="recipient-title">Получатель</h2>
                 <form onSubmit={search}>
@@ -267,7 +288,7 @@ function Messenger({session, active, expire}: { session: Session; active: boolea
                                    setSendError('');
                                    setSendStatus('');
                                }}/>
-                        <button className="secondary"
+                        <button className="secondary" aria-busy={searching}
                                 disabled={searching || sending}>{searching ? 'Поиск…' : 'Найти'}</button>
                     </div>
                     {searchError && <p className="error" role="alert">{searchError}</p>}
@@ -310,19 +331,24 @@ function Messenger({session, active, expire}: { session: Session; active: boolea
                     </div>
                     {sendError && <p className="error" role="alert">{sendError}</p>}
                     {sendStatus && <p className="notice" role="status">{sendStatus}</p>}
-                    <button className="primary"
+                    <button className="primary send-button" aria-busy={sending}
                             disabled={!recipient || !parameters || (mode === 'RSA_ENCRYPT' && !parameters.rsa)
                                 || !body.trim() || bodyLength > messageLimit || searching || sending}>
                         {sending ? 'Отправка…' : failedMessage ? 'Повторить отправку' : 'Отправить'}
                     </button>
                 </form>
             </section>
-            {recipient && <Conversation key={recipient.username} token={session.token}
-                                        username={recipient.username} active={active}
-                                        sent={sent.filter((item) => item.receiver === recipient.username)}
-                                        expire={expire}/>}
+            {recipient
+                ? <Conversation key={recipient.username} token={session.token}
+                                username={recipient.username} active={active}
+                                sent={sent.filter((item) => item.receiver === recipient.username)}
+                                expire={expire}/>
+                : <section className="card activity empty-conversation" aria-labelledby="history-title">
+                    <h2 id="history-title">Переписка</h2>
+                    <p className="muted">Выбери диалог или найди получателя по нику.</p>
+                  </section>}
         </div>
-    </>;
+    </div>;
 }
 
 function AdminUsers({token, expire}: { token: string; expire: () => void }) {
@@ -401,11 +427,12 @@ function AdminUsers({token, expire}: { token: string; expire: () => void }) {
         `${user.username} ${user.email}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
     );
 
-    return <>
+    return <div className="screen-enter">
         <div className="page-heading">
             <div><h1 className="page-title">Пользователи</h1><p className="muted">Зарегистрированные аккаунты</p></div>
             <button className="secondary" onClick={reload}
-                    disabled={loading || changingUser !== null}>{loading ? 'Загрузка…' : 'Обновить'}</button>
+                    aria-busy={loading} disabled={loading || changingUser !== null}>
+                {loading ? 'Загрузка…' : 'Обновить'}</button>
         </div>
         <section className="card users-card" aria-label="Список пользователей">
             <div className="users-toolbar">
@@ -445,15 +472,24 @@ function AdminUsers({token, expire}: { token: string; expire: () => void }) {
                 </table>
             </div>}
         </section>
-    </>;
+    </div>;
 }
 
 function App() {
     const [auth, setAuth] = useState(readInitialAuth);
-    const [page, setPage] = useState<'messages' | 'users' | 'adminMessages'>('messages');
-    const session = auth.status === 'signedIn' ? auth.session : null;
+    const [resetToken, setResetToken] = useState(initialResetToken);
+    useEffect(() => {
+        function onHashChange() {
+            const token = readResetToken();
+            if (token) setResetToken(token);
+        }
+        window.addEventListener('hashchange', onHashChange);
+        return () => window.removeEventListener('hashchange', onHashChange);
+    }, []);
+    const [page, setPage] = useState<'messages' | 'documents' | 'users' | 'adminMessages' | 'adminDocuments'>('messages');
+    const session = !resetToken && auth.status === 'signedIn' ? auth.session : null;
     const isAdmin = session?.user.role === 'ADMIN';
-    const showAdmin = isAdmin && page !== 'messages';
+
 
     const clearSession = useCallback((notice?: string) => {
         storeSessionValue(sessionTokenKey, null);
@@ -531,11 +567,14 @@ function App() {
                     <p className="muted">Обратись к администратору Harp.</p>
                   </section>
                 : <>
-                    <div hidden={showAdmin}>
-                        <Messenger session={auth.session} active={!showAdmin} expire={expire}/>
+                    <div hidden={page !== 'messages'}>
+                        <Messenger session={auth.session} active={page === 'messages'} expire={expire}/>
                     </div>
-                    {showAdmin && page === 'users' && <AdminUsers token={auth.session.token} expire={expire}/>}
-                    {showAdmin && page === 'adminMessages' && <AdminMessages token={auth.session.token} expire={expire}/>}
+                    {page === 'documents' && <Documents token={auth.session.token} expire={expire}/>}
+                    {isAdmin && page === 'users' && <AdminUsers token={auth.session.token} expire={expire}/>}
+                    {isAdmin && page === 'adminMessages' && <AdminMessages token={auth.session.token} expire={expire}/>}
+                    {isAdmin && page === 'adminDocuments' && <Documents key="admin" admin
+                                                                      token={auth.session.token} expire={expire}/>}
                   </>;
             break;
     }
@@ -544,19 +583,28 @@ function App() {
         <header className="top">
             <div className="brand"><HarpMark/> Harp</div>
             {session && <div className="account">
-                {isAdmin && <nav className="nav-tabs" aria-label="Основная навигация">
-                    <button aria-current={page === 'users' ? 'page' : undefined}
-                            onClick={() => setPage('users')}>Админ-панель
-                    </button>
-                    <button aria-current={page === 'adminMessages' ? 'page' : undefined}
-                            onClick={() => setPage('adminMessages')}>Сообщения
-                    </button>
+                {session.user.role !== 'GUEST' && <nav className="nav-tabs" aria-label="Основная навигация">
+                    <button aria-current={page === 'messages' ? 'page' : undefined}
+                            onClick={() => setPage('messages')}>Диалоги</button>
+                    <button aria-current={page === 'documents' ? 'page' : undefined}
+                            onClick={() => setPage('documents')}>Мои PDF</button>
+                    {isAdmin && <>
+                        <button aria-current={page === 'users' ? 'page' : undefined}
+                                onClick={() => setPage('users')}>Пользователи</button>
+                        <button aria-current={page === 'adminMessages' ? 'page' : undefined}
+                                onClick={() => setPage('adminMessages')}>Все сообщения</button>
+                        <button aria-current={page === 'adminDocuments' ? 'page' : undefined}
+                                onClick={() => setPage('adminDocuments')}>Все PDF</button>
+                    </>}
                 </nav>}
-                <span>{session.user.username}</span>
+                <span className="account-name">{session.user.username}</span>
                 <button className="secondary" type="button" onClick={() => signOut(session.token)}>Выйти</button>
             </div>}
         </header>
-        <main>{content}</main>
+        <main>{resetToken ? <ResetPassword token={resetToken} onBack={() => {
+            clearSession();
+            setResetToken(null);
+        }}/> : content}</main>
     </div>;
 }
 

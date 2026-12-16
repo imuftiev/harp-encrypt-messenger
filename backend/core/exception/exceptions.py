@@ -40,3 +40,8 @@ class InvalidMessageError(AppError):
 class KeyUnavailableError(AppError):
     code = "message_key_unavailable"
     message = "Message key is unavailable"
+
+
+class DocumentUnavailableError(AppError):
+    code = "document_unavailable"
+    message = "A signed PDF is currently unavailable"

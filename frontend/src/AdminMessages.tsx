@@ -45,7 +45,7 @@ export function AdminMessages({token, expire}: Props) {
         return () => controller.abort();
     }, [expire, query, token]);
 
-    return <section className="card users-card admin-messages" aria-labelledby="admin-history-title">
+    return <section className="card users-card admin-messages screen-enter" aria-labelledby="admin-history-title">
         <h1 id="admin-history-title" className="page-title">Сообщения пользователей</h1>
         <form className="users-toolbar" onSubmit={(event) => {
             event.preventDefault();
@@ -57,7 +57,7 @@ export function AdminMessages({token, expire}: Props) {
             <div className="search">
                 <input id="sender-filter" value={username} maxLength={64} placeholder="Все отправители"
                        onChange={(event) => setUsername(event.target.value)} />
-                <button className="secondary" disabled={query !== null}>Найти</button>
+                <button className="secondary" aria-busy={query !== null} disabled={query !== null}>Найти</button>
             </div>
         </form>
         {query && <p className="muted" role="status">Загружаем сообщения…</p>}

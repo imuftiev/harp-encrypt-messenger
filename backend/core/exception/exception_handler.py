@@ -3,7 +3,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from core.exception.exceptions import (
-    AppError, AuthenticationError, ConflictError, ForbiddenError, InvalidMessageError, KeyUnavailableError, NotFoundError,
+    AppError, AuthenticationError, ConflictError, DocumentUnavailableError, ForbiddenError, InvalidMessageError, KeyUnavailableError, NotFoundError,
 )
 
 STATUS_CODE: dict[type[AppError], int] = {
@@ -12,6 +12,7 @@ STATUS_CODE: dict[type[AppError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
     InvalidMessageError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    DocumentUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     KeyUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     AppError: status.HTTP_500_INTERNAL_SERVER_ERROR
 }

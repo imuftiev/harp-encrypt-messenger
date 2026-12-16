@@ -1,5 +1,5 @@
-# Сервер Harp
+# Backend Harp
 
-Инструкции по запуску приложения и созданию аккаунта администратора находятся в [корневом README](../README.md).
+Основной запуск выполняется из корня проекта командой `sh start.sh`. Docker Compose использует корневой `.env`. Backend при локальном запуске читает тот же файл.
 
-Для разработки установите зависимости через `poetry install --no-root`, настройте `backend/.env` и запустите `poetry run alembic upgrade head`, затем `poetry run uvicorn app:app --reload`. В этом режиме Vite проксирует запросы к API на порт 8000.
+Для локальной разработки установите зависимости через `poetry install --no-root`, настройте доступ к PostgreSQL в корневом `.env` и выполните `poetry run alembic upgrade head`, затем `poetry run uvicorn app:app --reload`. Подробности находятся в [корневом README](../README.md).

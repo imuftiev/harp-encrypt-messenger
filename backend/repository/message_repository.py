@@ -38,15 +38,26 @@ class MessageRepository:
         stmt = await self._paginate(select(Message), participants, limit, cursor)
         return list((await self.session.scalars(stmt)).all())
 
-    async def admin_history(self, sender_id: UUID | None, limit: int, cursor: UUID | None):
+    @staticmethod
+    def _with_participants():
         sender, receiver = aliased(User), aliased(User)
-        stmt = (
+        return (
             select(Message, sender.username, receiver.username)
             .join(sender, Message.sender_id == sender.user_id)
             .join(receiver, Message.receiver_id == receiver.user_id)
         )
+
+    async def admin_history(self, sender_id: UUID | None, limit: int, cursor: UUID | None):
         condition = Message.sender_id == sender_id if sender_id is not None else None
-        stmt = await self._paginate(stmt, condition, limit, cursor)
+        stmt = await self._paginate(self._with_participants(), condition, limit, cursor)
+        return (await self.session.execute(stmt)).all()
+
+    async def export_history(self, user_id: UUID):
+        stmt = (
+            self._with_participants()
+            .where(or_(Message.sender_id == user_id, Message.receiver_id == user_id))
+            .order_by(Message.created_at, Message.message_id)
+        )
         return (await self.session.execute(stmt)).all()
 
     async def _paginate(self, stmt, condition, limit: int, cursor: UUID | None):

@@ -1,4 +1,12 @@
 export type User = { username: string; email: string };
+export type AuthChallenge = {
+  step: 'enroll' | 'verify';
+  flow_token: string;
+  public_key: Record<string, unknown>;
+  totp_secret: string | null;
+  totp_uri: string | null;
+};
+export type AuthToken = { access_token: string; token_type: string };
 export type UserRole = 'ADMIN' | 'USER' | 'GUEST';
 export type Profile = User & { role: UserRole };
 export type AdminUser = Profile & { user_id: string };
@@ -34,6 +42,14 @@ export type AdminMessagePage = { items: AdminMessage[]; next_cursor: string | nu
 export const cipherNames: Record<Receipt['encrypt_type'], string> = {
   PLAIN: 'Открытый текст', RSA_ENCRYPT: 'RSA 32768', KUZNYECHIK: 'Кузнечик',
 };
+export type DocumentSummary = {
+  document_id: string;
+  owner: string;
+  created_at: string;
+  message_count: number;
+  sha256: string;
+};
+export type DocumentPage = { items: DocumentSummary[]; next_cursor: string | null };
 export type HistoryPage = {
   items: ConversationMessage[];
   next_cursor: string | null;
@@ -67,10 +83,12 @@ type RequestOptions = {
   signal?: AbortSignal;
   method?: 'POST' | 'PATCH';
   expectEmpty?: boolean;
+  blob?: boolean;
 };
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const headers = new Headers({ Accept: 'application/json' });
+  const headers = new Headers({ Accept: options.blob
+    ? 'application/pdf, application/x-pem-file, application/json' : 'application/json' });
   if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
   if (options.body) headers.set('Content-Type', 'application/json');
 
@@ -87,6 +105,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new Error('Не удалось подключиться к API. Проверьте соединение.');
   }
 
+  if (options.blob && response.ok) return await response.blob() as T;
   if (options.expectEmpty && response.ok) return undefined as T;
   const data = await response.json().catch(() => undefined);
   if (!response.ok) throw new ApiError(response.status, data);
@@ -108,7 +127,13 @@ export const api = {
   signUp: (body: { username: string; email: string; password: string }) =>
     request<User>('/users/signup', { body }),
   login: (body: { login: string; password: string }) =>
-    request<{ access_token: string; token_type: string }>('/auth/login/', { body }),
+    request<AuthChallenge>('/auth/login/', { body }),
+  completeAuth: (body: { flow_token: string; code: string; credential: object }) =>
+    request<AuthToken>('/auth/complete', { body }),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/auth/password/forgot', { body: { email } }),
+  resetPassword: (token: string, password: string) =>
+    request<void>('/auth/password/reset', { body: { token, password }, expectEmpty: true }),
   me: (token: string, signal?: AbortSignal) => request<Profile>('/users/me', { token, signal }),
   logout: (token: string) => request<void>('/auth/logout/', { token, method: 'POST', expectEmpty: true }),
   adminUsers: (token: string, signal?: AbortSignal) => request<AdminUser[]>('/admin/users/all', { token, signal }),
@@ -131,6 +156,18 @@ export const api = {
     if (cursor) query.set('cursor', cursor);
     return request<AdminMessagePage>(`/admin/messages?${query}`, {token, signal});
   },
+  documents: (token: string, admin: boolean, owner: string, cursor: string | null, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (admin && owner) query.set('owner', owner);
+    if (cursor) query.set('cursor', cursor);
+    return request<DocumentPage>(`${admin ? '/admin' : ''}/documents?${query}`, {token, signal});
+  },
+  createDocument: (token: string, signal?: AbortSignal) =>
+    request<DocumentSummary>('/documents', {token, method: 'POST', signal}),
+  downloadDocument: (token: string, admin: boolean, id: string, signal?: AbortSignal) =>
+    request<Blob>(`${admin ? '/admin' : ''}/documents/${encodeURIComponent(id)}`, {token, signal, blob: true}),
+  signingCertificate: (token: string, signal?: AbortSignal) =>
+    request<Blob>('/documents/signing-certificate', {token, signal, blob: true}),
   history: (token: string, username: string, cursor: string | null, signal?: AbortSignal) => {
     const query = new URLSearchParams({ username });
     if (cursor) query.set('cursor', cursor);
