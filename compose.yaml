@@ -1,6 +1,8 @@
 services:
   db:
     image: postgres:17-alpine
+    ports:
+      - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-harp}
       POSTGRES_USER: ${POSTGRES_USER:-harp}
@@ -25,7 +27,17 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Run ./start.sh or set SECRET_KEY in .env}
       DATABASE_HOST: db
       DATABASE_PORT: 5432
+      PDF_SIGNING_DIR: /var/lib/harp-signing
       ACCESS_TOKEN_EXPIRES_MINUTES: ${ACCESS_TOKEN_EXPIRES_MINUTES:-30}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_SSL: ${SMTP_SSL:-false}
+    volumes:
+      - harp_signing:/var/lib/harp-signing
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
       interval: 3s
@@ -42,3 +54,4 @@ services:
 
 volumes:
   harp_data:
+  harp_signing:

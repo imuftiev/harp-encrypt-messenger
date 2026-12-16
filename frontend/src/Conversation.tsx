@@ -107,7 +107,7 @@ export function Conversation({token, username, sent, active, expire}: Props) {
     const serverIds = new Set(serverMessages.map((item) => item.message_id));
     const messages = [...sent.filter((item) => !serverIds.has(item.message_id)), ...serverMessages];
 
-    return <section className="card activity" aria-labelledby="conversation-title">
+    return <section className="card activity conversation-enter" aria-labelledby="conversation-title">
         <div className="conversation-heading">
             <h2 id="conversation-title">Диалог с {username}</h2>
             <button type="button" className="secondary" disabled={request !== null}
@@ -116,8 +116,8 @@ export function Conversation({token, username, sent, active, expire}: Props) {
         {request && !request.background && <p className="muted" role="status">Загружаем историю…</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {page && !messages.length && <p className="muted">Сообщений пока нет.</p>}
-        {messages.length > 0 && <ul>
-            {messages.map((item) => <li key={item.message_id}>
+        {messages.length > 0 && <ul className="message-list">
+            {messages.map((item) => <li key={item.message_id} data-direction={item.direction}>
                 <div className="message-heading">
                     <strong>{item.direction === 'outgoing' ? 'Вы' : username}</strong>
                     <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('ru-RU', {
@@ -125,8 +125,10 @@ export function Conversation({token, username, sent, active, expire}: Props) {
                     })}</time>
                 </div>
                 <p>{item.message}</p>
-                <small>{cipherNames[item.encrypt_type]}</small>
-                {item.direction === 'outgoing' && <small>{statusLabels[item.status ?? 'stored']}</small>}
+                <div className="message-meta">
+                    <small>{cipherNames[item.encrypt_type]}</small>
+                    {item.direction === 'outgoing' && <small>{statusLabels[item.status ?? 'stored']}</small>}
+                </div>
             </li>)}
         </ul>}
         {page?.next_cursor && <button type="button" className="secondary" disabled={request !== null}

@@ -56,12 +56,13 @@ export function ConversationList({token, selected, active, disabled, sentCount, 
         <h2 id="conversations-title">Диалоги</h2>
         {error && <p className="error" role="alert">{error}</p>}
         {!items && !error && <p className="muted" role="status">Загружаем диалоги…</p>}
-        {items?.length === 0 && <p className="muted">Найди пользователя по нику, чтобы начать диалог.</p>}
+        {items?.length === 0 && <p className="muted">Диалогов пока нет.</p>}
         {!!items?.length && <ul>
             {items.map((item) => <li key={item.username}>
                 <button type="button" className="secondary" aria-pressed={selected === item.username}
                         disabled={disabled} onClick={() => select(item.username)}>
-                    {item.username}
+                    <span className="avatar" aria-hidden="true">{Array.from(item.username)[0]?.toUpperCase()}</span>
+                    <span className="dialog-name">{item.username}</span>
                     {item.unread_count > 0 && <span className="unread" aria-label={`Непрочитанных: ${item.unread_count}`}>
                         {item.unread_count}
                     </span>}

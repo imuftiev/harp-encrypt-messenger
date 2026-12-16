@@ -3,6 +3,9 @@
 from hmac import compare_digest
 from secrets import token_bytes
 
+from pwdlib import PasswordHash
+from pwdlib.exceptions import PwdlibError
+
 from .encryption.streebog import pbkdf2_streebog
 
 
@@ -18,6 +21,11 @@ class PasswordHasher:
         return f"${self.scheme}${self.rounds}${salt.hex()}${digest.hex()}"
 
     def verify(self, password: str, stored: str) -> bool:
+        if stored.startswith("$argon2"):
+            try:
+                return PasswordHash.recommended().verify(password, stored)
+            except PwdlibError:
+                return False
         try:
             prefix, scheme, count, salt_hex, digest_hex = stored.split("$")
             rounds = int(count)

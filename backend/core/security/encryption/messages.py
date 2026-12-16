@@ -6,13 +6,12 @@ from functools import lru_cache
 from hashlib import sha256
 from hmac import compare_digest, digest
 import json
-import os
 from pathlib import Path
 import secrets
-from tempfile import NamedTemporaryFile
 from uuid import UUID
 
 from core.exception.exceptions import InvalidMessageError, KeyUnavailableError
+from core.security.key_files import write_key_once
 from model.encryption import Encryption
 
 from .kuznyechik import Kuznyechik
@@ -48,19 +47,6 @@ def _open_kuznyechik(wire: bytes, context: bytes, key: bytes, mac_key: bytes) ->
     return Kuznyechik(key).ctr(body[:12], body[12:])
 
 
-def _write_key_once(path: Path, data: bytes) -> None:
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
-        temp_path = Path(temporary.name)
-        try:
-            temporary.write(data)
-            temporary.flush()
-            os.fsync(temporary.fileno())
-            path.hardlink_to(temp_path)
-        finally:
-            temp_path.unlink(missing_ok=True)
-
-
 @lru_cache(maxsize=4)
 def _load_rsa(path: Path, modified: int) -> PrivateKey:
     data = json.loads(path.read_text())
@@ -84,7 +70,7 @@ class MessageCrypto:
                 master = path.read_bytes()
             except FileNotFoundError:
                 try:
-                    _write_key_once(path, secrets.token_bytes(32))
+                    write_key_once(path, secrets.token_bytes(32))
                 except FileExistsError:
                     pass
                 master = path.read_bytes()
@@ -123,7 +109,7 @@ class MessageCrypto:
         if path.exists():
             raise FileExistsError(path)
         key = generate_key()
-        _write_key_once(path, json.dumps({"p": format(key.p, "x"), "q": format(key.q, "x")}).encode())
+        write_key_once(path, json.dumps({"p": format(key.p, "x"), "q": format(key.q, "x")}).encode())
         return path
 
     @lru_cache(maxsize=128)

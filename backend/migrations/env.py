@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from core.db.base import Base
 from core.settings.settings import get_settings
-from model import AuthSession, Message, User  # Register the mapped tables.
+from model import AuthSession, Message, User, AuthFlow, AuthRateLimit, MfaFactor, PasswordReset  # Register the mapped tables.
 
 config = context.config
 if config.config_file_name is not None:
